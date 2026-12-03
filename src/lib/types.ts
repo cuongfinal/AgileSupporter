@@ -88,6 +88,8 @@ export interface Ticket {
   statusCategory: StatusCategory;
   assignee: { accountId: string; name: string; avatar: string } | null;
   points: number | null;
+  totalEstimateSeconds: number | null;
+  totalLoggedSeconds: number | null;
   parentKey: string | null;
   parentSummary: string | null;
   parentType: string | null;
@@ -102,6 +104,7 @@ export interface Ticket {
 }
 
 export interface SprintTicket extends Ticket {
+  statusTimes?: { developmentDays: number | null; completedDays: number | null };
   unseenChange: boolean;
   hasSummary: boolean;
   review: { high: number; medium: number; low: number } | null;

@@ -21,10 +21,10 @@ export function useSprints(enabled = true) {
   return useQuery({ queryKey: ["sprints"], queryFn: () => http.get<Sprint[]>("/api/jira/sprints"), enabled, staleTime: 300_000 });
 }
 
-export function useSprintTickets(sprintId: number | null) {
+export function useSprintTickets(sprintId: number | null, statusTimes = false) {
   return useQuery({
-    queryKey: ["sprint", sprintId],
-    queryFn: () => http.get<SprintTicket[]>(`/api/jira/sprint/${sprintId}`),
+    queryKey: ["sprint", sprintId, statusTimes],
+    queryFn: () => http.get<SprintTicket[]>(`/api/jira/sprint/${sprintId}${statusTimes ? "?statusTimes=1" : ""}`),
     enabled: sprintId !== null,
   });
 }

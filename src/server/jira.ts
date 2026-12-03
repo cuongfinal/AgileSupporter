@@ -1,4 +1,5 @@
 import { adfToMarkdown } from "@/lib/adf";
+import { jiraTimeTracking, statusDurations, type JiraStatusHistory } from "@/lib/jiraTime";
 import type { Settings, Sprint, StatusCategory, Ticket } from "@/lib/types";
 import { HttpError } from "./api";
 import { getSecret } from "./secrets";
@@ -47,7 +48,7 @@ async function jiraRequest<T>(
   return (text ? JSON.parse(text) : undefined) as T;
 }
 
-// Reads are GETs; the only writes go through jiraSend, which is off unless Settings → Features → Jira write is on.
+// Jira reads use GET, except the read-only bulk changelog POST. Writes go through jiraSend.
 async function jiraFetch<T = Json>(path: string, params: Record<string, string | number | undefined> = {}, s?: Settings) {
   return jiraRequest<T>("GET", path, params, undefined, s);
 }
@@ -197,6 +198,8 @@ function issueFields(s: Settings): string {
     "issuelinks",
     "attachment",
     "labels",
+    "aggregatetimeoriginalestimate",
+    "aggregatetimespent",
     s.jira.spField,
     s.jira.acField,
     s.jira.flaggedField,
@@ -234,6 +237,7 @@ export function mapIssue(raw: Json, s: Settings): Ticket {
       ? { accountId: assignee.accountId, name: assignee.displayName, avatar: assignee.avatarUrls?.["24x24"] ?? "" }
       : null,
     points: typeof pointsRaw === "number" ? pointsRaw : null,
+    ...jiraTimeTracking(f),
     parentKey: parent?.key ?? null,
     parentSummary: parent?.fields?.summary ?? null,
     parentType: parent?.fields?.issuetype?.name ?? null,
@@ -275,6 +279,36 @@ export async function sprintIssues(sprintId: number): Promise<Ticket[]> {
     if (startAt + 100 >= j.total || !j.issues.length) break;
   }
   return out;
+}
+
+export async function withStatusTimes<T extends Ticket>(tickets: T[]): Promise<(T & { statusTimes: ReturnType<typeof statusDurations> })[]> {
+  const ids = tickets.filter((ticket) => !ticket.subtask).map((ticket) => ticket.id);
+  const histories = new Map<string, JiraStatusHistory[]>();
+  for (let offset = 0; offset < ids.length; offset += 1000) {
+    const issueIdsOrKeys = ids.slice(offset, offset + 1000);
+    const seenTokens = new Set<string>();
+    let nextPageToken: string | undefined;
+    do {
+      const page = await jiraRequest<{ issueChangeLogs: { issueId: string; changeHistories: JiraStatusHistory[] }[]; nextPageToken?: string }>(
+        "POST",
+        "/rest/api/3/changelog/bulkfetch",
+        {},
+        { issueIdsOrKeys, fieldIds: ["status"], maxResults: 100, nextPageToken },
+      );
+      for (const issue of page.issueChangeLogs) {
+        const existing = histories.get(issue.issueId) ?? [];
+        existing.push(...issue.changeHistories);
+        histories.set(issue.issueId, existing);
+      }
+      nextPageToken = page.nextPageToken || undefined;
+      if (nextPageToken && seenTokens.has(nextPageToken)) throw new HttpError(502, "Jira returned a repeated changelog page.");
+      if (nextPageToken) seenTokens.add(nextPageToken);
+    } while (nextPageToken);
+  }
+  return tickets.map((ticket) => ({
+    ...ticket,
+    statusTimes: statusDurations(ticket.subtask ? [] : histories.get(ticket.id) ?? []),
+  }));
 }
 
 export async function getIssue(key: string): Promise<Ticket> {

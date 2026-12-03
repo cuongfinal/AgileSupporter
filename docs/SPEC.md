@@ -55,6 +55,13 @@ three main repos), and builds the Sprint Review demo slides + demo script with t
 - Tree: Story/Bug/Task → Subtasks, collapse/expand per row + all.
 - Filters: status, assignee, type, "mine", free-text; group by status or assignee.
 - Row: key, type, summary, status, assignee, story points, review-flag badge (F4), "changed" dot.
+- Jira original time estimate and logged time in hours include subtasks; overtime is the logged time above the estimate.
+  An unavailable estimate or logged time leaves overtime undetermined. "Development completed" and "Completed after"
+  show elapsed calendar days from the latest transition to In Progress (or In Development) to the first subsequent
+  transition to Developed and Tested respectively. A new transition to In Progress starts a new measurement cycle.
+  If a ticket has not reached Developed, Tested, or Done in that cycle, the corresponding elapsed duration runs
+  through the current date; Done is used as the completion date when no Tested transition exists. They include
+  weekends and rework, and are not calculated for subtasks.
 - Detail drawer: description + AC rendered from ADF, linked issues, attachments list, Open in Jira.
 
 ### F2b — Kéo Task (page `/tasks`; the only Jira write; Settings → Features → "Jira write", off by default)

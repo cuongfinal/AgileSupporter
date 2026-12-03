@@ -11,6 +11,7 @@ import { download, http } from "@/lib/client";
 import { startTracked, useJobTracker, useLatestTracked } from "@/lib/jobTracker";
 import { Select } from "@/components/Select";
 import { type MessageKey, useT } from "@/lib/i18n";
+import { formatHours, formatTimeAmount, overtimeSeconds } from "@/lib/jiraTime";
 import { useSprintPick, useSprintTickets, useSprints } from "@/lib/queries";
 import { toast } from "@/lib/toast";
 import type { SprintTicket } from "@/lib/types";
@@ -69,16 +70,19 @@ function TicketRow({
   jobStatus?: string;
 }) {
   const { t } = useT();
+  const overtime = overtimeSeconds(ticket.totalEstimateSeconds, ticket.totalLoggedSeconds);
+  const developmentDays = ticket.subtask ? null : ticket.statusTimes?.developmentDays ?? null;
+  const completedDays = ticket.subtask ? null : ticket.statusTimes?.completedDays ?? null;
   return (
     <div
       role="row"
-      className="grid grid-cols-[28px_24px_minmax(0,1fr)_150px_150px_48px] items-center gap-2 px-3 py-2 border-b border-ui-border hover:bg-ui-brand-surface/40 cursor-pointer text-sm"
+      className="grid grid-cols-[28px_24px_minmax(220px,1fr)_120px_120px_48px_132px_148px_150px_116px] items-center gap-2 px-3 py-2 border-b border-ui-border hover:bg-ui-brand-surface/40 cursor-pointer text-sm"
       onClick={onOpen}
     >
-      <span onClick={(e) => e.stopPropagation()}>
+      <span role="cell" onClick={(e) => e.stopPropagation()}>
         <Checkbox size="sm" checked={selected} onChange={(e) => onSelect(e.target.checked)} aria-label={ticket.key} />
       </span>
-      <span>
+      <span role="cell">
         {hasChildren && (
           <button
             type="button"
@@ -94,7 +98,7 @@ function TicketRow({
           </button>
         )}
       </span>
-      <div className="min-w-0 flex items-center gap-2" style={{ paddingLeft: depth * 20 }}>
+      <div role="cell" className="min-w-0 flex items-center gap-2" style={{ paddingLeft: depth * 20 }}>
         <Tag size="sm" color={ticket.type === "Bug" ? "red" : ticket.subtask ? "neutral" : "secondary"} variant="light">
           {ticket.type}
         </Tag>
@@ -112,11 +116,30 @@ function TicketRow({
           <span className="text-xs text-ui-secondary">{jobStatus === "running" ? <Spinner size="sm" /> : t(`itemStatus.${jobStatus}` as MessageKey)}</span>
         )}
       </div>
-      <span className="truncate">
+      <span role="cell" className="truncate">
         <StatusTag status={ticket.status} category={ticket.statusCategory} />
       </span>
-      <span className="truncate text-ui-subtle text-xs">{ticket.assignee?.name ?? t("ticket.unassigned")}</span>
-      <span className="text-right text-ui-subtle">{ticket.points ?? ""}</span>
+      <span role="cell" className="truncate text-ui-subtle text-xs">{ticket.assignee?.name ?? t("ticket.unassigned")}</span>
+      <span role="cell" className="text-right text-ui-subtle">{ticket.points ?? ""}</span>
+      <span role="cell" className="text-right text-ui-subtle">
+        {ticket.totalEstimateSeconds == null ? "—" : t("sprint.hours", { hours: formatHours(ticket.totalEstimateSeconds) })}
+      </span>
+      <span role="cell" className="text-right">
+        <span className={overtime != null && overtime > 0 ? "font-semibold text-ui-error" : "text-ui-subtle"}>
+          {overtime == null ? "—" : overtime > 0 ? t("sprint.overtimeYes", { hours: formatHours(overtime) }) : t("sprint.overtimeNo")}
+        </span>
+        <span className="block text-xs text-ui-secondary">
+          {t("sprint.loggedTime", {
+            hours: ticket.totalLoggedSeconds == null ? "—" : t("sprint.hours", { hours: formatHours(ticket.totalLoggedSeconds) }),
+          })}
+        </span>
+      </span>
+      <span role="cell" className="text-right text-ui-subtle" title={t(ticket.subtask ? "sprint.completeAfterSubtask" : "sprint.developmentCompletedHint")}>
+        {developmentDays == null ? "—" : t("sprint.days", { days: formatTimeAmount(developmentDays) })}
+      </span>
+      <span role="cell" className="text-right text-ui-subtle" title={t(ticket.subtask ? "sprint.completeAfterSubtask" : "sprint.completeAfterHint")}>
+        {completedDays == null ? "—" : t("sprint.days", { days: formatTimeAmount(completedDays) })}
+      </span>
     </div>
   );
 }
@@ -134,10 +157,10 @@ function SprintBody({ sprintId }: { sprintId: number | null }) {
   const sprints = useSprints();
   const { filters, set } = useFilters();
   const byJql = filters.src === "jql";
-  const sprintTickets = useSprintTickets(byJql ? null : sprintId);
+  const sprintTickets = useSprintTickets(byJql ? null : sprintId, true);
   const search = useQuery({
     queryKey: ["search", filters.jql],
-    queryFn: () => http.get<SprintTicket[]>(`/api/jira/search?jql=${encodeURIComponent(filters.jql)}`),
+    queryFn: () => http.get<SprintTicket[]>(`/api/jira/search?jql=${encodeURIComponent(filters.jql)}&statusTimes=1`),
     enabled: byJql && !!filters.jql,
   });
   const tickets = byJql ? search : sprintTickets;
@@ -339,9 +362,9 @@ function SprintBody({ sprintId }: { sprintId: number | null }) {
         </Card>
       )}
 
-      <div className="glass border rounded-lg overflow-hidden" role="table">
-        <div role="row" className="grid grid-cols-[28px_24px_minmax(0,1fr)_150px_150px_48px] gap-2 px-3 py-2 bg-ui-surface text-xs font-semibold text-ui-subtle border-b border-ui-border">
-          <span>
+      <div className="glass border rounded-lg overflow-x-auto" role="table">
+        <div role="row" className="grid min-w-[1202px] grid-cols-[28px_24px_minmax(220px,1fr)_120px_120px_48px_132px_148px_150px_116px] gap-2 px-3 py-2 bg-ui-surface text-xs font-semibold text-ui-subtle border-b border-ui-border">
+          <span role="columnheader">
             <Checkbox
               size="sm"
               checked={allSelected}
@@ -350,11 +373,15 @@ function SprintBody({ sprintId }: { sprintId: number | null }) {
               aria-label={t("sprint.selectAll")}
             />
           </span>
-          <span />
-          <span>{t("sprint.ticket")}</span>
-          <span>{t("sprint.status")}</span>
-          <span>{t("sprint.assignee")}</span>
-          <span className="text-right">{t("sprint.pts")}</span>
+          <span role="columnheader" />
+          <span role="columnheader">{t("sprint.ticket")}</span>
+          <span role="columnheader">{t("sprint.status")}</span>
+          <span role="columnheader">{t("sprint.assignee")}</span>
+          <span role="columnheader" className="text-right">{t("sprint.pts")}</span>
+          <span role="columnheader" className="text-right" title={t("sprint.totalEstimateHint")}>{t("sprint.totalEstimateHours")}</span>
+          <span role="columnheader" className="text-right" title={t("sprint.overtimeHint")}>{t("sprint.overtime")}</span>
+          <span role="columnheader" className="text-right whitespace-pre-line" title={t("sprint.developmentCompletedHint")}>{t("sprint.developmentCompleted")}</span>
+          <span role="columnheader" className="text-right whitespace-pre-line" title={t("sprint.completeAfterHint")}>{t("sprint.completeAfter")}</span>
         </div>
         {tickets.isLoading && (
           <Loader />
@@ -362,7 +389,7 @@ function SprintBody({ sprintId }: { sprintId: number | null }) {
         {tickets.error && <p className="p-4 text-sm text-ui-error">{(tickets.error as Error).message}</p>}
         {!tickets.isLoading && !tickets.error && !visible.length && <Empty>{byJql && !filters.jql ? t("review.enterJql") : sprintId || byJql ? t("sprint.empty") : t("sprint.noSprint")}</Empty>}
         {groups.map((g) => (
-          <div key={g.name || "_"}>
+          <div key={g.name || "_"} className="min-w-[1202px]">
             {g.name && (
               <div className="px-3 py-1.5 bg-ui-secondary-surface text-xs font-semibold text-ui-heading-strong border-b border-ui-border">
                 {g.name} <span className="font-normal text-ui-secondary">({g.items.length})</span>
