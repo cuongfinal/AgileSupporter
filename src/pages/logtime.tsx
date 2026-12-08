@@ -74,6 +74,10 @@ export default function LogTimePage() {
     retry: false,
     refetchOnWindowFocus: false,
   });
+  const loggedDays = logged.data?.days;
+  const loggedTotalMinutes = loggedDays && !logged.error && days.length > 0 && days.every((date) => loggedDays[date] !== undefined)
+    ? days.reduce((total, date) => total + (loggedDays[date]?.minutes ?? 0), 0)
+    : null;
   const weeks = new Map<string, string[]>();
   for (const date of days) {
     const week = ymd(monday(new Date(`${date}T00:00:00`)));
@@ -220,6 +224,13 @@ export default function LogTimePage() {
             <span className="text-xs text-ui-secondary">
               {tt.slots.map((s) => `${s.start}–${s.end} ${s.task === "main" ? t("logtime.taskMain") : t("logtime.taskKaizen")}`).join(" · ")}
             </span>
+              {logged.isFetching && !logged.data ? (
+                <span className="text-xs text-ui-secondary" role="status">{t("logtime.loadingLogged")}</span>
+              ) : loggedTotalMinutes !== null ? (
+                <span className="text-sm font-semibold text-ui-success-dark tabular-nums" role="status" aria-live="polite">
+                  {t("logtime.totalLoggedHours", { hours: (loggedTotalMinutes / 60).toFixed(2) })}
+                </span>
+              ) : null}
               <Button size="sm" variant="ghost" color="neutral" title={t("logtime.refreshLogged")} aria-label={t("logtime.refreshLogged")} loading={logged.isFetching} disabled={!canReadLogged || !days.length || from > to} onClick={() => void logged.refetch()}><RefreshIcon /></Button>
             </div>
           )
